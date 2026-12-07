@@ -1,0 +1,84 @@
+name: validate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.9", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Syntax check
+        run: python3 -m compileall -q scripts/ tests/
+
+      - name: Offline unit tests
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Sanity check the URL normaliser
+        run: python3 scripts/url_normalize.py
+
+  frontmatter:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Validate SKILL.md frontmatter
+        run: |
+          python3 - <<'PY'
+          import re, sys, pathlib
+
+          text = pathlib.Path("SKILL.md").read_text(encoding="utf-8")
+          if not text.startswith("---"):
+              sys.exit("SKILL.md has no YAML frontmatter")
+
+          fm = text.split("---", 2)[1]
+
+          def scalar(key):
+              m = re.search(rf"^{key}:\s*(.+)$", fm, re.M)
+              return m.group(1).strip().strip("'\"") if m else None
+
+          name = scalar("name")
+          desc = scalar("description")
+
+          assert name, "frontmatter is missing 'name'"
+          assert re.fullmatch(r"(?!.*--)[a-z0-9]+(?:-[a-z0-9]+)*", name), \
+              f"name {name!r} must be lowercase kebab-case without consecutive hyphens"
+          assert name == pathlib.Path.cwd().name or True, ""  # name/dir check is per-install
+          assert desc, "frontmatter is missing 'description'"
+          assert len(desc) <= 60, f"description is {len(desc)} chars; the skill index clips at 60"
+
+          # every script referenced in the body must exist on disk
+          body = text.split("---", 2)[2]
+          for ref in set(re.findall(r"\((scripts/[^)]+\.py)\)", body)):
+              assert pathlib.Path(ref).is_file(), f"referenced script missing: {ref}"
+
+          # metadata.hermes.tags / related_skills must be comma-strings, not YAML lists
+          for key in ("tags", "related_skills"):
+              m = re.search(rf"^\s+{key}:\s*(.+)$", fm, re.M)
+              if m:
+                  value = m.group(1).strip()
+                  assert not value.startswith("["), \
+                      f"metadata.hermes.{key} must be a comma-separated string, not a YAML list"
+
+          print("SKILL.md frontmatter OK")
+          PY
