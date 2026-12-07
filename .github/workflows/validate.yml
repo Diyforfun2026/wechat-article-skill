@@ -11,11 +11,18 @@ permissions:
 
 jobs:
   validate:
-    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.9", "3.11", "3.12", "3.13"]
+        # 3.9 and 3.10 are not built for Ubuntu 26.04 (the current ubuntu-latest
+        # image), so they run on ubuntu-24.04 instead.
+        python-version: ["3.11", "3.12", "3.13"]
+        include:
+          - python-version: "3.9"
+            runner: ubuntu-24.04
+          - python-version: "3.10"
+            runner: ubuntu-24.04
+    runs-on: ${{ matrix.runner || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
 
