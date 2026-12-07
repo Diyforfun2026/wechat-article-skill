@@ -1,6 +1,8 @@
 # 微信公众号文章抓取工具 / WeChat Article Fetcher
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Version](https://img.shields.io/badge/version-1.3.0-blue.svg)](references/changelog.md)
+[![CI](https://github.com/Diyforfun2026/wechat-article-skill/actions/workflows/validate.yml/badge.svg)](https://github.com/Diyforfun2026/wechat-article-skill/actions/workflows/validate.yml)
 [![Python 3.9+](https://img.shields.io/badge/python-3.9+-blue.svg)](https://www.python.org/downloads/)
 [![微信文章](https://img.shields.io/badge/微信-公众号-green.svg)](#) [![Anti-Crawl](https://img.shields.io/badge/反爬-对抗-orange.svg)](#)
 [![Topics](https://img.shields.io/badge/topics-wechat%20%7C%20mp--weixin%20%7C%20anti--crawl%20%7C%20scraper-blueviolet.svg)](https://github.com/topics/wechat-article)
@@ -140,19 +142,56 @@ URL → 验证码检测 / captcha detection
 
 ## 🧩 作为 Agent Skill 使用 / Use as an Agent Skill
 
-本仓库同时是一个标准的 Agent Skill（`SKILL.md` 带 YAML frontmatter），可直接丢进 skill 目录：
+本仓库根目录**就是一个**标准 Agent Skill（`SKILL.md` 带 YAML frontmatter，单 skill 扁平布局），以下方式都能装：
 
-| 平台 / Platform | 安装位置 / Where |
-|---|---|
-| Hermes Agent | `~/.hermes/skills/research/wechat-article/` |
-| OpenClaw | `workspace/skills/wechat-article/` |
-| Claude Code | `.claude/skills/wechat-article/` |
+The repository root **is** a standard Agent Skill (`SKILL.md` with YAML frontmatter, single-skill flat layout). Every install method below works:
 
 ```bash
-git clone https://github.com/Diyforfun2026/wechat-article-skill.git ~/.hermes/skills/research/wechat-article
+# Hermes Agent — 从 GitHub / from GitHub
+hermes skills install https://github.com/Diyforfun2026/wechat-article-skill
+
+# Hermes Agent — 手动 / manual
+git clone https://github.com/Diyforfun2026/wechat-article-skill.git \
+  ~/.hermes/skills/research/wechat-article
+
+# OpenClaw
+openclaw skills install https://github.com/Diyforfun2026/wechat-article-skill
+# or: git clone ... ~/.agents/skills/wechat-article
+
+# Claude Code
+git clone https://github.com/Diyforfun2026/wechat-article-skill.git \
+  ~/.claude/skills/wechat-article
+
+# 任意 CLI / any CLI
+npx skills add Diyforfun2026/wechat-article-skill
 ```
 
-作为 skill 使用时，Agent 会自动按上文策略选路径，并遵守纯图片合集等特殊场景的处理约定。
+| 平台 / Platform | 安装位置 / Where | skill 目录变量 / skill dir token |
+|---|---|---|
+| Hermes Agent | `~/.hermes/skills/research/wechat-article/` | `${HERMES_SKILL_DIR}` |
+| OpenClaw | `~/.agents/skills/wechat-article/`（或 `workspace/skills/`） | `{baseDir}` |
+| Claude Code | `.claude/skills/wechat-article/` | — |
+
+在 agent 里调用脚本时用平台自己的目录变量，不要写死绝对路径：
+When calling scripts from inside an agent, use the platform's own directory token — never hardcode an absolute path:
+
+```bash
+python3 ${HERMES_SKILL_DIR}/scripts/fetch_fast.py "https://mp.weixin.qq.com/s/xxx"   # Hermes
+python3 {baseDir}/scripts/fetch_fast.py "https://mp.weixin.qq.com/s/xxx"              # OpenClaw
+```
+
+仓库同时提供 `plugin.json`（[Agent Plugins v1](https://agent-plugins.org/specification)），便于被插件管理器发现。
+
+---
+
+## ✅ 自检 / Verification
+
+```bash
+python3 -m unittest discover -s tests -v   # 离线单元测试，无需网络 / offline, no network
+python3 -m compileall -q scripts/          # 语法检查 / syntax check
+```
+
+CI（每次 push 自动跑）：Python 3.9 / 3.11 / 3.12 / 3.13 全版本测试 + `SKILL.md` frontmatter 校验。
 
 ---
 
@@ -166,6 +205,8 @@ git clone https://github.com/Diyforfun2026/wechat-article-skill.git ~/.hermes/sk
 | [references/pure-image-articles.md](references/pure-image-articles.md) — 纯图片长图文章（headless 抓不到）的诊断与应对 | Diagnosing and handling pure-image articles that headless can't read |
 | [references/collection-article-pattern.md](references/collection-article-pattern.md) — 合集文章 + GitHub 仓库的标准处理流程 | Standard flow for collection articles + GitHub repos |
 | [references/changelog.md](references/changelog.md) — 版本变更记录 | Version changelog |
+| [plugin.json](plugin.json) — Agent Plugins v1 清单（便于插件管理器发现） | Agent Plugins v1 manifest |
+| [tests/test_offline.py](tests/test_offline.py) — 离线单元测试（stdlib，无网络） | Offline unit tests (stdlib, no network) |
 
 ---
 
@@ -200,6 +241,18 @@ Issues 和 PR 都欢迎！值得做的方向：
 - [ ] 表格转 Markdown
 - [ ] Docker 镜像 / pip 包
 - [ ] 更多反爬策略适配器
+- [ ] 纯图片文章的原生图片提取
+
+提 PR 前请先跑一遍自检 / Before opening a PR:
+
+```bash
+python3 -m unittest discover -s tests -v   # 离线单元测试 / offline unit tests
+python3 -m compileall -q scripts/          # 语法检查 / syntax check
+```
+
+> 请保持**零第三方 API 依赖**的设计（不要引入 jina.ai / Exa 等）——这是本工具相对同类方案的核心优势。optional 依赖限定为 `requests`、`curl_cffi`、`websocket-client`，快路径必须只靠标准库就能工作。
+>
+> Please keep the **zero-third-party-API** design (no jina.ai / Exa). That is this tool's main advantage over the alternatives.
 
 ---
 
@@ -207,3 +260,6 @@ Issues 和 PR 都欢迎！值得做的方向：
 
 MIT — 中国用户随便用、随便改、随便商用，欢迎 PR。
 MIT — free to use, modify, and ship. PRs welcome.
+
+> 若发布到 ClawHub：该平台统一按 **MIT-0** 授权，不支持逐 skill 覆盖许可证条款。
+> If publishing to ClawHub: the platform always applies **MIT-0** and does not support per-skill license overrides.

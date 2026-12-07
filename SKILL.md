@@ -1,17 +1,72 @@
 ---
 name: wechat-article
-description: WeChat Official Account article fetcher with a fast path (desktop UA + curl + regex, 2-3s, zero dependencies) and a 4-tier fallback strategy (captcha detection → meta extraction → Chrome headless → Sogou repost search). Supports Markdown/JSON output, handles CSR rendering and anti-bot walls.
-version: 1.2.0
-author: wechat-article-skill contributors
+description: Fetch WeChat Official Account articles past anti-crawl.
+version: 1.3.0
+author: Diyforfun2026 and Hermes Agent contributors
 license: MIT
+compatibility: Requires Python 3.9+ and network access to mp.weixin.qq.com. Chrome is optional.
+allowed-tools: Bash Read Write
+platforms: [macos, linux]
+metadata:
+  hermes:
+    tags: wechat, mp-weixin, scraper, anti-crawl, markdown, python, agent-skill
+    related_skills: agent-reach, vision-analysis, summarize-pro
+  openclaw:
+    emoji: "📰"
+    homepage: https://github.com/Diyforfun2026/wechat-article-skill
+    requires:
+      bins: python3
 ---
 
 # WeChat Article Fetcher
 
 A WeChat Official Account article fetcher with **two fetching paths**: a zero-dependency fast path (desktop UA + curl + regex) and a 4-tier fallback strategy. Specifically optimised for WeChat's CSR (Client-Side Rendering) and anti-bot walls.
 
+## When to Use
+
+Trigger phrases: "微信文章", "公众号", "mp.weixin.qq.com link", "read this WeChat article", "summarize this 公众号 article", "find WeChat articles about X".
+
+- The user shares a `https://mp.weixin.qq.com/s/...` link and wants it read, summarised, or analysed.
+- The user wants to find articles on a topic → `wechat_article.py --sogou "<keywords>"`.
+- The user shares a **collection article** (N sub-links + a GitHub repo URL) → see [references/collection-article-pattern.md](references/collection-article-pattern.md); do **not** loop over every sub-link.
+- The user shares a **pure-image long-graphic article** (`#js_image_content`) → headless browsers cannot read it; see [references/pure-image-articles.md](references/pure-image-articles.md).
+
+## When NOT to Use
+
+- Login-gated articles (no cookie support by default — the user must copy the text manually).
+- Non-WeChat platforms → use `agent-reach` or a generic web tool.
+- You need the *live DOM* rather than extracted markdown → use the agent's own browser tool (`browser_exec`) instead.
+
+## Script Paths
+
+Inside an agent, resolve the skill directory with the platform's own token — never hardcode an absolute path:
+
+| Platform | Token | Example |
+|---|---|---|
+| Hermes Agent | `${HERMES_SKILL_DIR}` | `python3 ${HERMES_SKILL_DIR}/scripts/fetch_fast.py "<url>"` |
+| OpenClaw | `{baseDir}` | `python3 {baseDir}/scripts/fetch_fast.py "<url>"` |
+| Plain shell / CI | repo-relative | `python3 scripts/fetch_fast.py "<url>"` |
+
+`${HERMES_SKILL_DIR}` is substituted with the absolute skill directory when Hermes loads this file; `{baseDir}` is OpenClaw's equivalent. Both tokens resolve at load time, so the same SKILL.md works from any install location.
+
+## Script Reference
+
+| Script | Purpose | Dependencies |
+|---|---|---|
+| [`scripts/fetch_fast.py`](scripts/fetch_fast.py) | Fast path — desktop UA + curl + regex. Start here. | stdlib + `curl` only |
+| [`scripts/wechat_article.py`](scripts/wechat_article.py) | 4-tier fallback chain CLI | `requests`, `curl_cffi`, `websocket-client` |
+| [`scripts/url_normalize.py`](scripts/url_normalize.py) | URL canonicalisation (also importable) | stdlib |
+| [`scripts/strategies/captcha_check.py`](scripts/strategies/captcha_check.py) | Captcha / TCaptcha detection | stdlib |
+| [`scripts/strategies/meta_extract.py`](scripts/strategies/meta_extract.py) | Meta tag extraction | stdlib |
+| [`scripts/strategies/curl_cffi_fetch.py`](scripts/strategies/curl_cffi_fetch.py) | HTTP fetch + HTML→Markdown | `requests` / `curl_cffi` |
+| [`scripts/strategies/chrome_fetch.py`](scripts/strategies/chrome_fetch.py) | Chrome headless via CDP | `websocket-client` + Chrome |
+| [`scripts/strategies/sogou_search.py`](scripts/strategies/sogou_search.py) | Sogou repost search | `requests` |
+
 ## Table of Contents
 
+- [When to Use](#when-to-use)
+- [Script Paths](#script-paths)
+- [Script Reference](#script-reference)
 - [Features](#features)
 - [Fast Path (recommended)](#fast-path-recommended)
 - [Installation](#installation)
@@ -22,7 +77,9 @@ A WeChat Official Account article fetcher with **two fetching paths**: a zero-de
 - [Dependencies & Compatibility](#dependencies--compatibility)
 - [Known Limitations](#known-limitations)
 - [FAQ](#faq)
+- [Verification](#verification)
 - [Contributing](#contributing)
+- [References](#references)
 
 ## Features
 
@@ -73,20 +130,37 @@ The **fast path needs nothing** — it shells out to `curl` and uses only the Py
 | `websocket-client`| any           | Chrome DevTools Protocol (CDP) communication             |
 | Google Chrome / Chromium | 148+ | **Optional** — only needed for captcha/CSR articles      |
 
-### Steps
+### Install as an Agent Skill
+
+The repository root **is** the skill (a flat, single-skill layout), so every install method below works:
 
 ```bash
-# 1. Clone the repo
-git clone https://github.com/Diyforfun2026/wechat-article-skill.git
-cd wechat-article-skill
+# Hermes Agent — from GitHub
+hermes skills install https://github.com/Diyforfun2026/wechat-article-skill
 
-# 2. Install Python dependencies (only for the 4-tier chain)
-pip install requests curl_cffi websocket-client
+# Hermes Agent — manual (repo-relative target)
+git clone https://github.com/Diyforfun2026/wechat-article-skill.git \
+  ~/.hermes/skills/research/wechat-article
 
-# 3. (Optional) Install Chrome
-# Without Chrome, articles behind captcha or limited by CSR cannot be fully fetched.
-# However, meta info (title / author / time / cover) is always available.
+# OpenClaw
+openclaw skills install https://github.com/Diyforfun2026/wechat-article-skill
+# or: git clone ... ~/.agents/skills/wechat-article
+
+# Claude Code
+git clone https://github.com/Diyforfun2026/wechat-article-skill.git \
+  ~/.claude/skills/wechat-article
+
+# Any CLI / npx skills
+npx skills add Diyforfun2026/wechat-article-skill
 ```
+
+Then install the optional Python dependencies **only if you need the 4-tier chain**:
+
+```bash
+pip install requests curl_cffi websocket-client
+```
+
+Chrome is optional. Without it, captcha- and CSR-limited articles cannot be fully fetched — however meta info (title / author / time / cover) is always available.
 
 ### Which path to use
 
@@ -96,6 +170,7 @@ pip install requests curl_cffi websocket-client
 | Known captcha wall or CSR-heavy articles | `wechat_article.py` directly |
 | Only need title / author / timestamp | `wechat_article.py --no-content` |
 | Need repost links | `wechat_article.py --sogou "<title>"` |
+| Chrome fallback also blocked | fall back to the agent's own browser tool (`browser_exec`) |
 
 ## Fetching Strategy (4 Tiers)
 
@@ -143,6 +218,20 @@ URL → captcha_check (must run before meta)
 - When captcha wall is unbreakable, search Sogou WeChat Search by article title
 - Returns a list of reposts with the same title (including `publisher`, `summary`, `publish_time`)
 - **Limitation**: Sogou redirect links cannot be automatically resolved to `mp.weixin.qq.com` URLs (server-side encryption + anti-spider). The user must manually click the Sogou link to reach the original.
+
+#### Tier 5: Agent-native browser tool (escape hatch)
+
+If every tier above fails, use the **hosting agent's own browser tool** rather than giving up. In Hermes Agent that is `browser_exec`:
+
+```
+new_tab("https://mp.weixin.qq.com/s/<ID>")   # open
+wait_for_load()                               # let JS render
+js("document.querySelector('#js_content')?.innerText")   # read the live DOM
+```
+
+This renders in a real (non-headless-shell) browser and can recover pages that a headless Chrome instance is blocked on. It is **not** a replacement for the tiers above — a generic browser has no WeChat-specific captcha handling, so it still gets blocked on hard walls. Use it as the last attempt before asking the user for the text.
+
+> Note: `web_extract` is **not** a substitute for this skill. It requires a third-party API key (`EXA_API_KEY` / `PARALLEL_API_KEY` / `FIRECRAWL_API_KEY` / …) and has no WeChat-specific UA or captcha handling, so it is blocked by the same anti-crawl walls this skill exists to work around. This skill deliberately has **zero third-party API dependencies**.
 
 ## Usage
 
@@ -282,6 +371,28 @@ Yes. With the `--no-chrome` flag, articles behind captcha or limited by CSR cann
 ### Q: The article body ends with WeChat UI garbage ("微信扫一扫 / 赞 / 在看") — why?
 The extraction boundary was greedy and swallowed the ~2.9 MB of chrome that trails the article. Use a bounded match: non-greedy up to `</div><script`, falling back to `<div class="rich_media_tool"`, then strip the `WX_CLEAN_SELECTORS` list. See [references/fast-path.md](references/fast-path.md).
 
+## Verification
+
+Offline checks — no network, no third-party packages. Run from the repo root:
+
+```bash
+# 1. Unit tests (stdlib unittest, no network)
+python3 -m unittest discover -s tests -v
+
+# 2. Syntax check every script
+python3 -m compileall -q scripts/
+
+# 3. Sanity check the URL normaliser
+python3 scripts/url_normalize.py
+```
+
+Live smoke test (needs network):
+
+```bash
+# Should print the article title; body may be empty for CSR-only articles
+python3 scripts/fetch_fast.py "https://mp.weixin.qq.com/s/<ID>" --title
+```
+
 ## Contributing
 
 Issues and PRs are welcome! Areas worth focusing on:
@@ -290,6 +401,18 @@ Issues and PRs are welcome! Areas worth focusing on:
 - [ ] Table-to-Markdown conversion
 - [ ] Docker image / pip package
 - [ ] More anti-crawl strategy adapters
+- [ ] Native image extraction for pure-image articles
+
+Contributors: keep the **zero-third-party-API** design (no jina.ai, no Exa) — that is this skill's main advantage over the alternatives. Optional deps are limited to `requests`, `curl_cffi`, and `websocket-client`, and the fast path must keep working with the standard library alone.
+
+### Before you open a PR
+
+```bash
+python3 -m unittest discover -s tests -v   # tests must pass
+python3 -m compileall -q scripts/          # no syntax errors
+```
+
+CI runs the same two commands on every push.
 
 ## References
 

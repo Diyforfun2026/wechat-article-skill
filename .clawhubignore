@@ -1,0 +1,13 @@
+# Files that should not be included when publishing to ClawHub.
+# Legacy alias: .clawdhubignore
+.DS_Store
+__pycache__/
+*.pyc
+*.pyo
+*.log
+.venv/
+.git/
+.github/
+tests/
+.clawhubignore
+.clawdhubignore

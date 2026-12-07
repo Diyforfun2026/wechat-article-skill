@@ -1,5 +1,58 @@
 # Changelog
 
+## 1.3.0 — 2026-12-07
+
+Modernised for the current (Dec 2026) agent-skill ecosystem: Hermes Agent v0.23.x, OpenClaw 2026.9.x, the
+Agent Skills spec, and Agent Plugins v1.
+
+### Added
+
+- **`tests/test_offline.py`** — 19 offline unit tests (stdlib `unittest`, no network, no third-party packages)
+  covering URL normalisation, captcha-signature detection, and meta extraction.
+- **`.github/workflows/validate.yml`** — CI on every push/PR: `unittest` + `compileall` across
+  Python 3.9 / 3.11 / 3.12 / 3.13, plus a `SKILL.md` frontmatter validator.
+- **`.github/dependabot.yml`** — weekly pip + GitHub Actions dependency updates.
+- **`plugin.json`** — Agent Plugins v1 manifest so plugin managers can discover the skill.
+- **`${HERMES_SKILL_DIR}` / `{baseDir}` script-path section** in `SKILL.md` and `README.md` — the
+  platform-native way to resolve the skill directory, so the same file works from any install location
+  with no machine-local paths baked in.
+- **Tier 5 — agent-native browser escape hatch** in `SKILL.md`: if every script tier fails, fall back to the
+  hosting agent's own browser tool (`browser_exec`) before asking the user for the text.
+- **`## When to Use` / `## When NOT to Use`** trigger-phrase section in `SKILL.md`.
+- **Explicit note** that `web_extract` is *not* a substitute for this skill (needs a third-party API key and
+  has no WeChat-specific captcha handling) — the zero-third-party-API stance is the main selling point.
+- **`## Verification`** section in `SKILL.md` and a `✅ 自检` section in `README.md`.
+- Version and CI badges in `README.md`.
+
+### Fixed
+
+- **`SKILL.md` frontmatter was not portable.** The `description` was 292 chars; the agent skill index clips
+  descriptions at **60 chars**, so the routing text was being truncated. Now 60 chars exactly.
+- **`metadata.hermes.tags` / `related_skills` were YAML lists.** Hermes' skill loader expects
+  **comma-separated strings** — a list parses to the wrong type and the tag metadata is dropped.
+  Now comma-separated strings.
+- **`platforms:` was missing.** Now declared as `[macos, linux]` so the skill is hidden on platforms it
+  cannot run on (Windows Chrome paths differ).
+- Added `compatibility` and `allowed-tools` frontmatter fields.
+- Added `metadata.openclaw` block (emoji / homepage / `requires.bins`) — OpenClaw **no longer reads the
+  pre-July-2026 `metadata.clawdbot` key**, so the old form would have been silently ignored.
+
+### Changed
+
+- `SKILL.md` — restructured: trigger section, script-path section, script-reference table, Tier 5,
+  verification section, expanded install matrix (Hermes / OpenClaw / Claude Code / `npx skills`).
+- `README.md` — modern install matrix, platform skill-dir token table, verification section, contributor
+  checklist, ClawHub MIT-0 licence note.
+- `references/changelog.md` — this entry.
+
+### Notes for contributors
+
+- Keep the **zero-third-party-API** design (no jina.ai, no Exa). Optional deps stay limited to
+  `requests`, `curl_cffi`, `websocket-client`, and the fast path must keep working with the standard
+  library alone.
+- `SKILL.md` frontmatter rules enforced by CI: `description` ≤ 60 chars, `metadata.hermes.*` values are
+  comma-separated strings, every `scripts/*.py` referenced in the body exists on disk.
+
 ## 1.2.0 — 2026-10-30
 
 ### Added

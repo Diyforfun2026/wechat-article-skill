@@ -1,0 +1,30 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "wechat-article",
+  "version": "1.3.0",
+  "description": "Fetch WeChat Official Account articles past anti-crawl walls and CSR rendering.",
+  "author": {
+    "name": "Diyforfun2026",
+    "url": "https://github.com/Diyforfun2026"
+  },
+  "homepage": "https://github.com/Diyforfun2026/wechat-article-skill",
+  "repository": "https://github.com/Diyforfun2026/wechat-article-skill",
+  "license": "MIT",
+  "keywords": [
+    "wechat",
+    "mp-weixin",
+    "wechat-official-account",
+    "article-fetcher",
+    "anti-crawl",
+    "captcha",
+    "scraper",
+    "agent-skill",
+    "python",
+    "markdown"
+  ],
+  "extensions": {
+    "com.nousresearch.hermes": {
+      "config_keys": []
+    }
+  }
+}
