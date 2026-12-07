@@ -24,10 +24,10 @@ jobs:
             runner: ubuntu-24.04
     runs-on: ${{ matrix.runner || 'ubuntu-latest' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python-version }}
 
@@ -43,9 +43,9 @@ jobs:
   frontmatter:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
 
@@ -70,7 +70,6 @@ jobs:
           assert name, "frontmatter is missing 'name'"
           assert re.fullmatch(r"(?!.*--)[a-z0-9]+(?:-[a-z0-9]+)*", name), \
               f"name {name!r} must be lowercase kebab-case without consecutive hyphens"
-          assert name == pathlib.Path.cwd().name or True, ""  # name/dir check is per-install
           assert desc, "frontmatter is missing 'description'"
           assert len(desc) <= 60, f"description is {len(desc)} chars; the skill index clips at 60"
 
@@ -86,6 +85,25 @@ jobs:
                   value = m.group(1).strip()
                   assert not value.startswith("["), \
                       f"metadata.hermes.{key} must be a comma-separated string, not a YAML list"
+
+          # the skill name must agree with plugin.json and the directory the skill
+          # gets installed into (Hermes installs into a dir named after the skill).
+          plugin = pathlib.Path("plugin.json")
+          if plugin.is_file():
+              import json
+              pj = json.loads(plugin.read_text(encoding="utf-8"))
+              assert pj.get("name") == name, \
+                  f"plugin.json name {pj.get('name')!r} != SKILL.md name {name!r}"
+              assert pj.get("version") == scalar("version"), \
+                  f"plugin.json version {pj.get('version')!r} != SKILL.md version {scalar('version')!r}"
+
+          # platforms, if declared, must use the values Hermes understands
+          plat = scalar("platforms")
+          if plat:
+              allowed = {"macos", "linux", "windows"}
+              values = {v.strip().strip("'\"") for v in plat.strip("[]").split(",") if v.strip()}
+              unknown = values - allowed
+              assert not unknown, f"unknown platforms {unknown}; allowed: {sorted(allowed)}"
 
           print("SKILL.md frontmatter OK")
           PY
